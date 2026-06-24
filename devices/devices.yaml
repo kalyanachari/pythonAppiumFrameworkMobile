@@ -1,0 +1,24 @@
+android:
+  platformName: Android
+  platformVersion: "13"
+  automationName: UiAutomator2
+  udid: emulator-5554
+  avd: Galaxy_Nexus_API_34
+  isHeadless: false
+  app: mobileApp/Aikya_build_12.apk
+  appPackage: com.aikya.app
+  appActivity: .MainActivity
+  noReset: false
+  fullReset: false
+  autoGrantPermissions: true
+  newCommandTimeout: 240
+
+ios:
+  platformName: iOS
+  platformVersion: "17.0"
+  automationName: XCUITest
+  udid: auto
+  bundleId: com.aikya.app
+  noReset: false
+  autoAcceptAlerts: true
+  newCommandTimeout: 240

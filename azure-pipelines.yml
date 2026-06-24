@@ -1,0 +1,223 @@
+# =============================================================================
+# Azure DevOps Pipeline - Mobile App Automation
+# =============================================================================
+# This pipeline runs mobile app automation tests for Android and iOS platforms.
+#
+# Variable Groups (create these in Azure DevOps):
+#   - MOBILE_AUTOMATION_CREDENTIALS: Contains sensitive credentials
+#     * ANDROID_PASSWORD
+#     * IOS_PASSWORD
+#   - MOBILE_AUTOMATION_ANDROID: Android device settings
+#     * ANDROID_APPIUM_SERVER_URL
+#     * ANDROID_DEVICE_NAME
+#     * ANDROID_PLATFORM_VERSION
+#     * ANDROID_UDID
+#     * ANDROID_APP_PACKAGE
+#     * ANDROID_APP_ACTIVITY
+#   - MOBILE_AUTOMATION_IOS: iOS device settings
+#     * IOS_APPIUM_SERVER_URL
+#     * IOS_DEVICE_NAME
+#     * IOS_PLATFORM_VERSION
+#     * IOS_UDID
+#     * IOS_BUNDLE_ID
+#
+# Usage:
+#   1. Create the Variable Groups above in Azure DevOps
+#   2. Link them to this pipeline
+#   3. Trigger the pipeline or schedule it
+#
+# =============================================================================
+
+# Variables - These override .env values when running in Azure DevOps
+variables:
+  # Environment (local, dev, qa, uat, prod)
+  ENVIRONMENT: 'qa'
+
+  # Android variables - override .env values
+  ANDROID_APPIUM_SERVER_URL: '$(ANDROID_APPIUM_SERVER_URL)'
+  ANDROID_DEVICE_NAME: '$(ANDROID_DEVICE_NAME)'
+  ANDROID_PLATFORM_VERSION: '$(ANDROID_PLATFORM_VERSION)'
+  ANDROID_UDID: '$(ANDROID_UDID)'
+  ANDROID_APP_PACKAGE: '$(ANDROID_APP_PACKAGE)'
+  ANDROID_APP_ACTIVITY: '$(ANDROID_APP_ACTIVITY)'
+
+  # iOS variables - override .env values
+  IOS_APPIUM_SERVER_URL: '$(IOS_APPIUM_SERVER_URL)'
+  IOS_DEVICE_NAME: '$(IOS_DEVICE_NAME)'
+  IOS_PLATFORM_VERSION: '$(IOS_PLATFORM_VERSION)'
+  IOS_UDID: '$(IOS_UDID)'
+  IOS_BUNDLE_ID: '$(IOS_BUNDLE_ID)'
+
+  # Common variables
+  PYTHON_VERSION: '3.11'
+  REPORTS_DIR: 'reports'
+
+# Trigger on pushes to main branch
+trigger:
+  branches:
+    include:
+      - main
+      - develop
+  paths:
+    include:
+      - tests/
+      - config/
+      - utils/
+      - conftest.py
+    exclude:
+      - docs/
+
+# Schedules - Run nightly
+schedules:
+  - cron: '0 2 * * 1-5'  # Run at 2 AM UTC on weekdays
+    displayName: Nightly QA Run
+    branches:
+      include:
+        - main
+
+# Jobs
+jobs:
+  # =====================================================================
+  # Android Tests Job
+  # =====================================================================
+  - job: AndroidTests
+    displayName: 'Run Android UI Tests'
+    pool:
+      vmImage: 'ubuntu-latest'
+
+    # Link variable groups for sensitive data
+    variables:
+      - group: MOBILE_AUTOMATION_CREDENTIALS
+      - group: MOBILE_AUTOMATION_ANDROID
+
+    steps:
+      # Install Python
+      - task: UsePythonVersion@0
+        inputs:
+          versionSpec: '$(PYTHON_VERSION)'
+          architecture: 'x64'
+
+      # Install dependencies
+      - script: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+        displayName: 'Install Python Dependencies'
+
+      # Start Appium server (if needed)
+      - script: |
+          # Install Appium if not already installed
+          npm install -g appium@2
+          # Install UiAutomator2 driver
+          appium driver install uiautomator2
+          # Start Appium server in background
+          appium --port 4723 &
+          sleep 10
+          # Wait for Appium to be ready
+          until curl -s http://127.0.0.1:4723/status > /dev/null; do
+            sleep 2
+          done
+          echo "Appium server is ready"
+        displayName: 'Start Appium Server'
+        condition: ne(variables['ANDROID_APPIUM_SERVER_URL'], 'https://appium.example.com')
+
+      # Run Android tests
+      - script: |
+          pytest tests/ \
+            --platform android \
+            --env qa \
+            --alluredir=$(REPORTS_DIR)/allure-results-android \
+            --junitxml=$(REPORTS_DIR)/junit-android.xml \
+            -v
+        displayName: 'Run Android Tests'
+        env:
+          # Pass sensitive credentials as environment variables (never logged)
+          ANDROID_PASSWORD: $(ANDROID_PASSWORD)
+          IOS_PASSWORD: $(IOS_PASSWORD)
+
+      # Collect test results
+      - task: PublishTestResults@2
+        condition: succeededOrFailed()
+        inputs:
+          testResultsFormat: 'JUnit'
+          testResultsFiles: '$(REPORTS_DIR)/junit-android.xml'
+          testRunTitle: 'Android Tests - $(Build.BuildNumber)'
+          mergeTestResults: true
+
+      # Publish Allure results
+      - task: PublishAllureReport@1
+        condition: succeededOrFailed()
+        inputs:
+          alluredir: '$(REPORTS_DIR)/allure-results-android'
+
+  # =====================================================================
+  # iOS Tests Job
+  # =====================================================================
+  - job: iOSTests
+    displayName: 'Run iOS UI Tests'
+    pool:
+      # Must run on macOS for iOS testing
+      vmImage: 'macos-latest'
+
+    # Link variable groups for sensitive data
+    variables:
+      - group: MOBILE_AUTOMATION_CREDENTIALS
+      - group: MOBILE_AUTOMATION_IOS
+
+    steps:
+      # Install Python
+      - task: UsePythonVersion@0
+        inputs:
+          versionSpec: '$(PYTHON_VERSION)'
+          architecture: 'x64'
+
+      # Install dependencies
+      - script: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+        displayName: 'Install Python Dependencies'
+
+      # Start Appium server (if needed)
+      - script: |
+          # Install Appium if not already installed
+          npm install -g appium@2
+          # Install XCUITest driver
+          appium driver install xcuitest
+          # Start Appium server in background
+          appium --port 4723 &
+          sleep 10
+          # Wait for Appium to be ready
+          until curl -s http://127.0.0.1:4723/status > /dev/null; do
+            sleep 2
+          done
+          echo "Appium server is ready"
+        displayName: 'Start Appium Server'
+        condition: ne(variables['IOS_APPIUM_SERVER_URL'], 'https://appium.example.com')
+
+      # Run iOS tests
+      - script: |
+          pytest tests/ \
+            --platform ios \
+            --env qa \
+            --alluredir=$(REPORTS_DIR)/allure-results-ios \
+            --junitxml=$(REPORTS_DIR)/junit-ios.xml \
+            -v
+        displayName: 'Run iOS Tests'
+        env:
+          # Pass sensitive credentials as environment variables (never logged)
+          ANDROID_PASSWORD: $(ANDROID_PASSWORD)
+          IOS_PASSWORD: $(IOS_PASSWORD)
+
+      # Collect test results
+      - task: PublishTestResults@2
+        condition: succeededOrFailed()
+        inputs:
+          testResultsFormat: 'JUnit'
+          testResultsFiles: '$(REPORTS_DIR)/junit-ios.xml'
+          testRunTitle: 'iOS Tests - $(Build.BuildNumber)'
+          mergeTestResults: true
+
+      # Publish Allure results
+      - task: PublishAllureReport@1
+        condition: succeededOrFailed()
+        inputs:
+          alluredir: '$(REPORTS_DIR)/allure-results-ios'

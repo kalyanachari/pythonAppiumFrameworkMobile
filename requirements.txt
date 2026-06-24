@@ -1,0 +1,9 @@
+pytest>=8.0
+pytest-xdist>=3.0
+allure-pytest>=2.0.0
+pytest-html>=3.0.0
+appium-python-client>=3.6.0
+requests>=2.30.0
+PyYAML>=6.0
+Faker>=18.0.0
+python-dotenv>=1.0.0

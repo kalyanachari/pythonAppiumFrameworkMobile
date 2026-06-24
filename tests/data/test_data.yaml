@@ -1,0 +1,11 @@
+android_tests:
+  - name: "Launch Aikya App"
+    description: "Verify the Android app launches successfully"
+  - name: "Login with valid credentials"
+    description: "Verify login functionality with valid credentials"
+
+ios_tests:
+  - name: "Launch Aikya App"
+    description: "Verify the iOS app launches successfully"
+  - name: "Login with valid credentials"
+    description: "Verify login functionality with valid credentials"

@@ -1,0 +1,20 @@
+app:
+  android:
+    appPackage: com.aikya.app
+    appActivity: .MainActivity
+  ios:
+    bundleId: com.aikya.app
+
+appium:
+  server: http://127.0.0.1:4723
+  default_platform: android
+  timeout: 240
+
+emulator:
+  mode: head
+  avd: Galaxy_Nexus_API_34
+
+# Environment settings
+environment:
+  name: staging
+  timeout: 30
